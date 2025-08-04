@@ -1,0 +1,377 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Customer-Delivery Chat</title>
+  <script src="https://cdn.socket.io/4.7.2/socket.io.min.js"></script>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      min-height: 100vh;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      padding: 20px;
+    }
+
+    .chat-container {
+      background: rgba(255, 255, 255, 0.95);
+      backdrop-filter: blur(20px);
+      border-radius: 20px;
+      box-shadow: 0 20px 40px rgba(0, 0, 0, 0.1);
+      padding: 30px;
+      width: 100%;
+      max-width: 500px;
+      transform: translateY(0);
+      transition: transform 0.3s ease;
+    }
+
+    .chat-container:hover {
+      transform: translateY(-5px);
+    }
+
+    .chat-header {
+      text-align: center;
+      margin-bottom: 30px;
+    }
+
+    .chat-header h2 {
+      color: #333;
+      font-size: 2rem;
+      font-weight: 600;
+      margin-bottom: 10px;
+      background: linear-gradient(135deg, #667eea, #764ba2);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+
+    .chat-header p {
+      color: #666;
+      font-size: 0.9rem;
+    }
+
+    .input-group {
+      margin-bottom: 20px;
+    }
+
+    .input-row {
+      display: flex;
+      gap: 10px;
+      margin-bottom: 15px;
+    }
+
+    .input-field {
+      flex: 1;
+      padding: 12px 16px;
+      border: 2px solid #e1e5e9;
+      border-radius: 12px;
+      font-size: 14px;
+      transition: all 0.3s ease;
+      background: rgba(255, 255, 255, 0.8);
+    }
+
+    .input-field:focus {
+      outline: none;
+      border-color: #667eea;
+      box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
+      background: rgba(255, 255, 255, 1);
+    }
+
+    .chat-area {
+      background: rgba(248, 250, 252, 0.8);
+      border-radius: 15px;
+      padding: 20px;
+      margin-bottom: 20px;
+      height: 300px;
+      overflow-y: auto;
+      border: 1px solid #e1e5e9;
+    }
+
+    .message {
+      margin-bottom: 15px;
+      padding: 10px 15px;
+      border-radius: 12px;
+      max-width: 80%;
+      word-wrap: break-word;
+      animation: fadeIn 0.3s ease;
+    }
+
+    .message.sent {
+      background: linear-gradient(135deg, #667eea, #764ba2);
+      color: white;
+      margin-left: auto;
+      text-align: right;
+    }
+
+    .message.received {
+      background: rgba(255, 255, 255, 0.9);
+      color: #333;
+      border: 1px solid #e1e5e9;
+    }
+
+    .message-header {
+      font-size: 0.8rem;
+      opacity: 0.7;
+      margin-bottom: 5px;
+    }
+
+    .message-content {
+      font-size: 0.95rem;
+      line-height: 1.4;
+    }
+
+    .message-input-container {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+    }
+
+    .message-input {
+      flex: 1;
+      padding: 12px 16px;
+      border: 2px solid #e1e5e9;
+      border-radius: 25px;
+      font-size: 14px;
+      transition: all 0.3s ease;
+      background: rgba(255, 255, 255, 0.8);
+    }
+
+    .message-input:focus {
+      outline: none;
+      border-color: #667eea;
+      box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
+      background: rgba(255, 255, 255, 1);
+    }
+
+    .send-button {
+      padding: 12px 20px;
+      background: linear-gradient(135deg, #667eea, #764ba2);
+      color: white;
+      border: none;
+      border-radius: 25px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.3s ease;
+      box-shadow: 0 4px 15px rgba(102, 126, 234, 0.3);
+    }
+
+    .send-button:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 6px 20px rgba(102, 126, 234, 0.4);
+    }
+
+    .send-button:active {
+      transform: translateY(0);
+    }
+
+    .connection-status {
+      text-align: center;
+      margin-bottom: 20px;
+      padding: 10px;
+      border-radius: 10px;
+      font-size: 0.9rem;
+      transition: all 0.3s ease;
+    }
+
+    .connection-status.connected {
+      background: rgba(34, 197, 94, 0.1);
+      color: #16a34a;
+    }
+
+    .connection-status.disconnected {
+      background: rgba(239, 68, 68, 0.1);
+      color: #dc2626;
+    }
+
+    @keyframes fadeIn {
+      from {
+        opacity: 0;
+        transform: translateY(10px);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+
+    @keyframes pulse {
+      0%, 100% {
+        transform: scale(1);
+      }
+      50% {
+        transform: scale(1.05);
+      }
+    }
+
+    .typing-indicator {
+      display: none;
+      padding: 10px 15px;
+      color: #666;
+      font-style: italic;
+      font-size: 0.9rem;
+    }
+
+    .emoji-indicator {
+      font-size: 1.2rem;
+      margin-right: 5px;
+    }
+
+    ::-webkit-scrollbar {
+      width: 6px;
+    }
+
+    ::-webkit-scrollbar-track {
+      background: rgba(0, 0, 0, 0.1);
+      border-radius: 10px;
+    }
+
+    ::-webkit-scrollbar-thumb {
+      background: linear-gradient(135deg, #667eea, #764ba2);
+      border-radius: 10px;
+    }
+
+    ::-webkit-scrollbar-thumb:hover {
+      background: linear-gradient(135deg, #5a67d8, #6b46c1);
+    }
+  </style>
+</head>
+<body>
+  <div class="chat-container">
+    <div class="chat-header">
+      <h2>💬 Delivery Chat</h2>
+      <p>Real-time communication for your order</p>
+    </div>
+
+    <div class="connection-status disconnected" id="connectionStatus">
+      🔴 Connecting to server...
+    </div>
+
+    <div class="input-group">
+      <div class="input-row">
+        <input type="text" class="input-field" id="roomId" placeholder="🏷️ Order ID" />
+        <input type="text" class="input-field" id="sender" placeholder="👤 Your Name" />
+      </div>
+    </div>
+
+    <div class="chat-area" id="chatArea">
+      <div style="text-align: center; color: #666; margin-top: 100px; font-style: italic;">
+        Enter your Order ID and Name to start chatting
+      </div>
+    </div>
+
+    <div class="typing-indicator" id="typingIndicator">
+      Someone is typing...
+    </div>
+
+    <div class="message-input-container">
+      <input type="text" class="message-input" id="messageInput" placeholder="Type your message..." />
+      <button class="send-button" onclick="sendMessage()">Send</button>
+    </div>
+  </div>
+
+  <script>
+    const socket = io("http://localhost:5000");
+    let currentUser = '';
+    let currentRoom = '';
+
+    // Connection status
+    socket.on('connect', () => {
+      const statusEl = document.getElementById('connectionStatus');
+      statusEl.textContent = '🟢 Connected to server';
+      statusEl.className = 'connection-status connected';
+    });
+
+    socket.on('disconnect', () => {
+      const statusEl = document.getElementById('connectionStatus');
+      statusEl.textContent = '🔴 Disconnected from server';
+      statusEl.className = 'connection-status disconnected';
+    });
+
+    // Room joining
+    document.getElementById('roomId').addEventListener('change', () => {
+      const roomId = document.getElementById('roomId').value;
+      if (roomId) {
+        currentRoom = roomId;
+        socket.emit('joinRoom', { roomId });
+        clearChat();
+        addSystemMessage(`Joined room: ${roomId}`);
+      }
+    });
+
+    // Message handling
+    socket.on('chatMessage', ({ sender, message, timestamp }) => {
+      addMessage(sender, message, timestamp);
+    });
+
+    // Send message function
+    function sendMessage() {
+      const roomId = document.getElementById('roomId').value;
+      const sender = document.getElementById('sender').value;
+      const message = document.getElementById('messageInput').value;
+      
+      if (!roomId || !sender || !message) {
+        alert('Please fill in all fields');
+        return;
+      }
+
+      currentUser = sender;
+      socket.emit('chatMessage', { roomId, sender, message });
+      document.getElementById('messageInput').value = '';
+    }
+
+    // Enter key to send message
+    document.getElementById('messageInput').addEventListener('keypress', (e) => {
+      if (e.key === 'Enter') {
+        sendMessage();
+      }
+    });
+
+    // Add message to chat
+    function addMessage(sender, message, timestamp) {
+      const chatArea = document.getElementById('chatArea');
+      const messageEl = document.createElement('div');
+      const isOwnMessage = sender === currentUser;
+      
+      messageEl.className = `message ${isOwnMessage ? 'sent' : 'received'}`;
+      messageEl.innerHTML = `
+        <div class="message-header">${sender}</div>
+        <div class="message-content">${message}</div>
+      `;
+      
+      chatArea.appendChild(messageEl);
+      chatArea.scrollTop = chatArea.scrollHeight;
+      
+      // Remove placeholder text
+      const placeholder = chatArea.querySelector('div[style*="text-align: center"]');
+      if (placeholder) {
+        placeholder.remove();
+      }
+    }
+
+    // Add system message
+    function addSystemMessage(message) {
+      const chatArea = document.getElementById('chatArea');
+      const messageEl = document.createElement('div');
+      messageEl.style.cssText = 'text-align: center; color: #666; margin: 10px 0; font-style: italic; font-size: 0.9rem;';
+      messageEl.textContent = message;
+      chatArea.appendChild(messageEl);
+      chatArea.scrollTop = chatArea.scrollHeight;
+    }
+
+    // Clear chat
+    function clearChat() {
+      const chatArea = document.getElementById('chatArea');
+      chatArea.innerHTML = '';
+    }
+  </script>
+</body>
+</html>

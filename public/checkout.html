@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>💳 Pay Existing Order – Jenifa</title>
+  <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+</head>
+<body style="font-family: Arial, sans-serif; text-align: center; padding: 50px;">
+
+  <h1>🛒 Jenifa Shopping App</h1>
+  <h2 id="amountText">Checking order...</h2>
+
+  <button id="payBtn" style="padding: 10px 20px; font-size: 16px; background: #3399cc; color: white; border: none; border-radius: 5px;">
+    Pay Now
+  </button>
+
+  <script>
+    const orderId = "6868be94533b0de212a78d5e"; // ✅ Existing order ID (Not Paid)
+    const token = localStorage.getItem("token");
+
+    document.getElementById("payBtn").onclick = async function () {
+      if (!token) {
+        alert("❌ Token not found. Please login first.");
+        return;
+      }
+
+      try {
+        console.log("🛒 Sending request for existing order:", orderId);
+
+        // ✅ Step 1: Call backend to create Razorpay order from existing DB order
+        const payRes = await fetch("/api/payments/pay-existing", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({ orderId })
+        });
+
+        const orderData = await payRes.json();
+        console.log("🧾 Razorpay Order Data:", orderData);
+
+        if (!orderData.id || !orderData.dbOrderId || !orderData.amount) {
+          alert("❌ Failed to create Razorpay order.");
+          return;
+        }
+
+        document.getElementById("amountText").innerText = `Pay ₹${orderData.amount / 100}`;
+
+        // ✅ Step 2: Launch Razorpay checkout
+        const options = {
+          key: "rzp_test_BYPHjMTwgfY1cj",
+          amount: orderData.amount,
+          currency: "INR",
+          name: "Jenifa Shopping App",
+          description: "Payment for existing order",
+          order_id: orderData.id,
+          handler: async function (response) {
+            console.log("✅ Razorpay Response:", response);
+
+            // ✅ Step 3: Verify payment
+            const verifyRes = await fetch("/api/payments/verify", {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+                Authorization: `Bearer ${token}`,
+              },
+              body: JSON.stringify({
+                razorpay_order_id: response.razorpay_order_id,
+                razorpay_payment_id: response.razorpay_payment_id,
+                razorpay_signature: response.razorpay_signature,
+                orderId: orderData.dbOrderId
+              })
+            });
+
+            const result = await verifyRes.json();
+            console.log("🔒 Payment Verification Result:", result);
+
+            if (verifyRes.status === 200) {
+              alert("✅ Payment Successful!");
+              window.location.href = "/success.html";
+            } else {
+              alert("❌ Payment verification failed.");
+            }
+          },
+          prefill: {
+            name: "Jenifa",
+            email: "jenifa@gmail.com",
+            contact: "9876543210"
+          },
+          theme: {
+            color: "#3399cc"
+          }
+        };
+
+        const rzp = new Razorpay(options);
+        rzp.open();
+
+      } catch (err) {
+        console.error("❌ Error:", err.message);
+        alert("Something went wrong: " + err.message);
+      }
+    };
+  </script>
+</body>
+</html>
